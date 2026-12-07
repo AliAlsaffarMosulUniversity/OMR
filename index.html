@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المصحح الآلي OMR</title>
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--ink:#17231f;--mut:#64736d;--line:#d8e0dd;--ac:#0f6b55;--bad:#b3362d;--warn:#9a6a00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,"Segoe UI",Tahoma,sans-serif}
+header{background:var(--ac);color:#fff;padding:14px 16px}
+h1{margin:0;font-size:20px}header small{opacity:.85}
+nav{display:flex;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+nav button{flex:1;border:0;background:none;padding:12px 4px;font:inherit;color:var(--mut);border-bottom:3px solid transparent}
+nav button.on{color:var(--ac);border-color:var(--ac);font-weight:700}
+main{max-width:720px;margin:auto;padding:12px}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+label{display:block;margin:8px 0 2px;color:var(--mut);font-size:14px}
+input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;color:var(--ink)}
+.btn{display:block;width:100%;margin-top:10px;padding:12px;border:0;border-radius:10px;background:var(--ac);color:#fff;font:inherit;font-weight:700;text-align:center;cursor:pointer}
+.btn.alt{background:#e4eeea;color:var(--ac)}
+.q{display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.q b{width:34px}
+.q button{flex:1;height:38px;border-radius:19px;border:1.5px solid var(--line);background:#fff;font:inherit;color:var(--ink)}
+.q button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+canvas{max-width:100%;height:auto;display:block;margin:auto;background:#fff;border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{border-bottom:1px solid var(--line);padding:6px;text-align:center}
+.score{font-size:34px;font-weight:800;color:var(--ac);text-align:center}
+.warn{color:var(--warn)}.err{color:var(--bad)}
+footer{text-align:center;color:var(--mut);font-size:13px;padding:16px}
+@media print{header,nav,footer,.card{display:none!important}body{background:#fff}main{max-width:none;padding:0}
+#sheetCv{border:0;width:100%}section{display:none!important}#t2{display:block!important}@page{size:A4;margin:0}}
+</style>
+</head>
+<body>
+<header><h1>المصحح الآلي للأوراق الامتحانية</h1><small>OMR — يعمل داخل الهاتف بدون رفع الصور</small></header>
+<nav>
+<button data-t="t1" class="on">١ المفتاح</button>
+<button data-t="t2">٢ الورقة</button>
+<button data-t="t3">٣ التصحيح</button>
+<button data-t="t4">٤ النتائج</button>
+</nav>
+<main>
+<section id="t1" class="on">
+<div class="card">
+<label>اسم الامتحان</label><input id="title" value="امتحان نصف الفصل">
+<label>عدد الأسئلة (من 5 إلى 60)</label><input id="nq" type="number" min="5" max="60" value="20">
+<label>عدد الخيارات</label><select id="nc"><option value="4">4 (أ ب ج د)</option><option value="5">5 (أ ب ج د هـ)</option></select>
+<label>الدرجة الكلية</label><input id="full" type="number" min="1" value="100">
+</div>
+<div class="card"><b>اختر الإجابة الصحيحة لكل سؤال</b><div id="keys"></div></div>
+</section>
+<section id="t2">
+<div class="card">اطبع الورقة بقياس A4. يظلل الطالب دائرة واحدة بقلم غامق. لا تقص المربعات السوداء.
+<button class="btn" id="print">طباعة</button>
+<button class="btn alt" id="dl">حفظ الورقة كصورة</button></div>
+<canvas id="sheetCv" width="1000" height="1414"></canvas>
+</section>
+<section id="t3">
+<div class="card">صوّر الورقة كاملة من الأعلى، بإضاءة جيدة، مع ظهور المربعات السوداء الأربعة.
+<label class="btn">📷 تصوير ورقة<input id="cam" type="file" accept="image/*" capture="environment" hidden></label>
+<label class="btn alt">اختيار صور من المعرض (عدة أوراق)<input id="pick" type="file" accept="image/*" multiple hidden></label>
+<div id="msg"></div></div>
+<div id="res" style="display:none">
+<div class="card"><div class="score" id="score"></div><div id="detail"></div>
+<label>اسم الطالب</label><input id="sname">
+<label>الرقم الامتحاني</label><input id="sid" inputmode="numeric">
+<button class="btn" id="save">حفظ النتيجة</button></div>
+<div class="card">أخضر: صحيح. أحمر: خطأ. أزرق: الجواب الصحيح. برتقالي: يحتاج مراجعة. المس أي دائرة لتعديل القراءة.</div>
+<canvas id="view" width="1000" height="1414"></canvas>
+</div>
+</section>
+<section id="t4">
+<div class="card"><div id="stats"></div><div style="overflow:auto"><table id="tbl"></table></div>
+<button class="btn" id="csv">تصدير إلى Excel</button>
+<button class="btn alt" id="clear">مسح جميع النتائج</button></div>
+</section>
+</main>
+<footer>تصميم: علي الصفار — العراق، الموصل</footer>
+<script>
+const $=id=>document.getElementById(id), L=['أ','ب','ج','د','هـ'];
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let cfg=store.get('omrCfg',{title:'امتحان نصف الفصل',nq:20,nc:4,full:100,key:[]}), results=store.get('omrRes',[]);
+const W=1000,H=1414,MK=[[60,60],[940,60],[940,1354],[60,1354]],MS=46,ORI=[140,60],OS=30,R=13;
+
+/* layout shared by printing and reading */
+function layout(){
+  const q=[],id=[];
+  for(let d=0;d<4;d++)for(let v=0;v<10;v++)id.push({d,v,x:330+v*40,y:250+d*36});
+  for(let i=0;i<cfg.nq;i++){
+    const col=Math.floor(i/20),row=i%20,right=900-col*290;
+    for(let c=0;c<cfg.nc;c++)q.push({i,c,x:right-55-c*40,y:460+row*43});
+  }
+  return{q,id};
+}
+function drawSheet(){
+  const g=$('sheetCv').getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#000';
+  MK.forEach(([x,y])=>g.fillRect(x-MS/2,y-MS/2,MS,MS));
+  g.fillRect(ORI[0]-OS/2,ORI[1]-OS/2,OS,OS);
+  g.textAlign='center';g.textBaseline='middle';g.direction='rtl';
+  g.font='bold 30px Tahoma,sans-serif';g.fillText(cfg.title,500,75);
+  g.font='20px Tahoma,sans-serif';
+  g.fillText('اسم الطالب: ........................................   الشعبة: ............',500,140);
+  g.fillText('الرقم الامتحاني (4 مراتب، ظلل رقماً في كل سطر، من اليسار)',500,200);
+  const {q,id}=layout();
+  const bubble=(x,y,t)=>{g.strokeStyle='#555';g.lineWidth=1.5;g.beginPath();g.arc(x,y,R,0,7);g.stroke();g.fillStyle='#999';g.font='13px Tahoma';g.fillText(t,x,y+1)};
+  id.forEach(b=>bubble(b.x,b.y,b.v));
+  for(let d=0;d<4;d++){g.fillStyle='#000';g.font='16px Tahoma';g.fillText('المرتبة '+(d+1),750,250+d*36)}
+  q.forEach(b=>{bubble(b.x,b.y,L[b.c]);if(!b.c){g.fillStyle='#000';g.font='bold 18px Tahoma';g.fillText(b.i+1,b.x+42,b.y)}});
+}
+
+/* settings */
+function renderKeys(){
+  $('keys').innerHTML='';
+  for(let i=0;i<cfg.nq;i++){
+    const d=document.createElement('div');d.className='q';d.innerHTML='<b>'+(i+1)+'</b>';
+    for(let c=0;c<cfg.nc;c++){const b=document.createElement('button');b.textContent=L[c];if(cfg.key[i]===c)b.className='on';
+      b.onclick=()=>{cfg.key[i]=c;save();renderKeys()};d.appendChild(b)}
+    $('keys').appendChild(d);
+  }
+}
+function save(){store.set('omrCfg',cfg)}
+['title','nq','nc','full'].forEach(k=>{$(k).value=cfg[k];$(k).onchange=()=>{
+  let v=$(k).value;
+  if(k==='nq')v=Math.min(60,Math.max(5,parseInt(v)||20));else if(k==='nc')v=+v;else if(k==='full')v=+v||100;
+  cfg[k]=v;$(k).value=v;cfg.key=cfg.key.map(a=>a<cfg.nc?a:null);save();renderKeys();drawSheet();cur=null;$('res').style.display='none'}});
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button,section').forEach(e=>e.classList.remove('on'));
+  b.classList.add('on');$(b.dataset.t).classList.add('on');if(b.dataset.t==='t2')drawSheet();if(b.dataset.t==='t4')renderRes()});
+
+/* image processing */
+function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let p=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[p][i]))p=r;[A[i],A[p]]=[A[p],A[i]];[b[i],b[p]]=[b[p],b[i]];
+  for(let r=i+1;r<n;r++){const f=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}
+  const x=Array(n);for(let i=n-1;i>=0;i--){let s=b[i];for(let c=i+1;c<n;c++)s-=A[i][c]*x[c];x[i]=s/A[i][i]}return x}
+function homography(src,dst){const A=[],b=[];src.forEach(([x,y],i)=>{const[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)});
+  const h=solve(A,b);return(x,y)=>{const w=h[6]*x+h[7]*y+1;return[(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]}}
+function findSquares(gray,w,h){
+  const S=new Float64Array((w+1)*(h+1));
+  for(let y=0;y<h;y++){let r=0;for(let x=0;x<w;x++){r+=gray[y*w+x];S[(y+1)*(w+1)+x+1]=S[y*(w+1)+x+1]+r}}
+  const k=Math.round(w/12),bin=new Uint8Array(w*h);
+  for(let y=0;y<h;y++){const a=Math.max(0,y-k),b=Math.min(h,y+k+1);for(let x=0;x<w;x++){const c=Math.max(0,x-k),d=Math.min(w,x+k+1);
+    const m=(S[b*(w+1)+d]-S[a*(w+1)+d]-S[b*(w+1)+c]+S[a*(w+1)+c])/((b-a)*(d-c));bin[y*w+x]=gray[y*w+x]<m*0.68?1:0}}
+  const out=[],st=[],min=(w*0.012)**2,max=(w*0.09)**2;
+  for(let i=0;i<w*h;i++){if(bin[i]!==1)continue;bin[i]=2;st.push(i);let n=0,sx=0,sy=0,sxx=0,syy=0,sxy=0;
+    while(st.length){const p=st.pop(),x=p%w,y=(p/w)|0;n++;sx+=x;sy+=y;sxx+=x*x;syy+=y*y;sxy+=x*y;
+      for(const q of[x>0?p-1:-1,x<w-1?p+1:-1,p-w,p+w])if(q>=0&&q<w*h&&bin[q]===1){bin[q]=2;st.push(q)}}
+    if(n<min||n>max)continue;
+    const cx=sx/n,cy=sy/n,a=sxx/n-cx*cx,c=syy/n-cy*cy,b=sxy/n-cx*cy,t=Math.sqrt((a-c)**2+4*b*b),l1=(a+c+t)/2,l2=(a+c-t)/2;
+    /* solid square: det*144/n^2 is about 1; circles about 0.9 are rejected by size ranking */
+    const solid=12*Math.sqrt(Math.max(l1*l2,0))/n;
+    if(l2>0&&l1/l2<2&&solid>0.85&&solid<1.2)out.push({x:cx,y:cy,n});
+  }
+  return out;
+}
+function corners(sq){
+  const big=sq.slice().sort((a,b)=>b.n-a.n).slice(0,30);
+  const pick=f=>big.reduce((m,p)=>f(p)<f(m)?p:m);
+  return[pick(p=>p.x+p.y),pick(p=>p.y-p.x),pick(p=>-p.x-p.y),pick(p=>p.x-p.y)]; /* TL TR BR BL */
+}
+function readSheet(img){
+  const sc=Math.min(1,1400/Math.max(img.width,img.height)),w=Math.round(img.width*sc),h=Math.round(img.height*sc);
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const g=cv.getContext('2d',{willReadFrequently:true});
+  g.drawImage(img,0,0,w,h);const d=g.getImageData(0,0,w,h).data,gray=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++)gray[i]=d[4*i]*.299+d[4*i+1]*.587+d[4*i+2]*.114;
+  const sq=findSquares(gray,w,h);if(sq.length<4)throw Error('لم أجد المربعات السوداء');
+  const C=corners(sq);if(new Set(C).size<4)throw Error('لم تظهر المربعات الأربعة بوضوح');
+  const px=(x,y)=>{x=Math.round(x);y=Math.round(y);return x<0||y<0||x>=w||y>=h?255:gray[y*w+x]};
+  const disk=(map,x,y,r)=>{const v=[];for(let dy=-r;dy<=r;dy+=2)for(let dx=-r;dx<=r;dx+=2)if(dx*dx+dy*dy<=r*r)v.push(px(...map(x+dx,y+dy)));return v};
+  const mean=v=>v.reduce((a,b)=>a+b,0)/v.length;
+  let map=null,best=1e9;
+  for(let r=0;r<4;r++){const m=homography(MK,[0,1,2,3].map(i=>[C[(i+r)%4].x,C[(i+r)%4].y]));
+    const o=mean(disk(m,...ORI,10)),paper=mean(disk(m,220,60,10).concat(disk(m,140,100,8))),s=o/Math.max(paper,1);
+    const a=m(...MK[0]),b=m(...MK[1]),e=m(...MK[3]),ratio=Math.hypot(e[0]-a[0],e[1]-a[1])/Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if(ratio>1.05&&s<best){best=s;map=m}}
+  if(!map||best>0.65)throw Error('تعذر تحديد اتجاه الورقة. صوّرها كاملة من الأعلى');
+  const {q,id}=layout();
+  const fill=b=>{ /* local paper white from the ring around the bubble */
+    const ring=[];for(let a=0;a<16;a++)ring.push(px(...map(b.x+19*Math.cos(a*Math.PI/8),b.y+19*Math.sin(a*Math.PI/8))));
+    ring.sort((a,b)=>a-b);const white=ring[12],v=disk(map,b.x,b.y,10);return v.filter(p=>p<white*0.68).length/v.length};
+  const decide=list=>{const s=list.map(fill),order=s.map((v,i)=>i).sort((a,b)=>s[b]-s[a]),a=order[0],b=order[1];
+    if(s[a]<0.3)return{ans:null,flag:false};
+    if(s[b]>0.45&&s[b]>s[a]*0.6)return{ans:-1,flag:true};
+    return{ans:a,flag:s[a]<0.5||s[b]>0.3}};
+  const ans=[];for(let i=0;i<cfg.nq;i++)ans.push(decide(q.filter(b=>b.i===i)));
+  let sid='';for(let k=0;k<4;k++){const r=decide(id.filter(b=>b.d===k));sid+=r.ans===null?'':r.ans<0?'?':r.ans}
+  /* straightened picture for review */
+  const flat=new ImageData(W,H);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const v=px(...map(x,y)),j=(y*W+x)*4;flat.data[j]=flat.data[j+1]=flat.data[j+2]=v;flat.data[j+3]=255}
+  return{ans,sid,flat};
+}
+
+/* review */
+let cur=null;
+function grade(a){let ok=0,bad=0,blank=0;a.forEach((r,i)=>{if(r.ans===null)blank++;else if(r.ans===cfg.key[i])ok++;else bad++});
+  return{ok,bad,blank,score:Math.round(ok/cfg.nq*cfg.full*100)/100}}
+function showRes(){
+  const g=$('view').getContext('2d');g.putImageData(cur.flat,0,0);
+  const mark=(b,col)=>{g.strokeStyle=col;g.lineWidth=4;g.beginPath();g.arc(b.x,b.y,R+4,0,7);g.stroke()};
+  layout().q.forEach(b=>{const r=cur.ans[b.i],k=cfg.key[b.i];
+    if(r.ans===b.c)mark(b,b.c===k?'#10a05a':'#d33');else if(b.c===k)mark(b,'#26d');
+    if(r.flag&&!b.c){g.fillStyle='#e80';g.fillRect(b.x+60,b.y-8,10,16)}});
+  const s=grade(cur.ans),fl=cur.ans.map((r,i)=>r.flag?i+1:0).filter(Boolean);
+  $('score').textContent=s.score+' / '+cfg.full;
+  $('detail').innerHTML='صحيح: '+s.ok+' — خطأ: '+s.bad+' — متروك: '+s.blank+(fl.length?'<div class="warn">راجع الأسئلة: '+fl.join('، ')+'</div>':'');
+  $('res').style.display='block';
+}
+$('view').onclick=e=>{const r=$('view').getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;
+  const b=layout().q.find(b=>Math.hypot(b.x-x,b.y-y)<20);if(!b||!cur)return;
+  cur.ans[b.i]={ans:cur.ans[b.i].ans===b.c?null:b.c,flag:false};showRes()};
+function add(name,sid,a){const s=grade(a);results.push({exam:cfg.title,name,sid,...s,full:cfg.full,review:a.some(r=>r.flag)});store.set('omrRes',results)}
+async function handle(files){
+  if(!files.length)return;
+  for(let i=0;i<cfg.nq;i++)if(cfg.key[i]==null){$('msg').innerHTML='<p class="err">أكمل مفتاح الإجابة أولاً. السؤال '+(i+1)+' بلا جواب.</p>';return}
+  const log=[];$('res').style.display='none';cur=null;
+  for(let n=0;n<files.length;n++){
+    $('msg').textContent='جارٍ قراءة الورقة '+(n+1)+'...';await new Promise(r=>setTimeout(r,30));
+    try{const img=await createImageBitmap(files[n]),r=readSheet(img);
+      if(files.length===1){cur=r;$('sid').value=r.sid;$('sname').value='';$('save').disabled=false;$('save').textContent='حفظ النتيجة';showRes()}
+      else{add('',r.sid,r.ans);log.push('الورقة '+(n+1)+': '+grade(r.ans).score)}
+    }catch(e){log.push('<span class="err">الورقة '+(n+1)+': '+e.message+'</span>')}
+  }
+  $('msg').innerHTML=log.join('<br>');
+}
+['cam','pick'].forEach(k=>$(k).onchange=async e=>{await handle([...e.target.files]);e.target.value=''});
+$('save').onclick=()=>{add($('sname').value,$('sid').value,cur.ans);$('save').disabled=true;$('save').textContent='تم الحفظ ✓'};
+
+/* results */
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function renderRes(){
+  const p=results.map(r=>r.score/r.full*100);
+  $('stats').innerHTML=p.length?'العدد: '+p.length+' — المعدل: '+(p.reduce((a,b)=>a+b)/p.length).toFixed(1)+'% — النجاح: '+Math.round(p.filter(v=>v>=50).length/p.length*100)+'%':'لا توجد نتائج بعد.';
+  $('tbl').innerHTML=p.length?'<tr><th>الرقم</th><th>الاسم</th><th>الامتحان</th><th>الدرجة</th></tr>'+results.map(r=>'<tr><td>'+esc(r.sid)+'</td><td>'+esc(r.name)+(r.review?' <span class="warn">⚠</span>':'')+'</td><td>'+esc(r.exam)+'</td><td>'+r.score+'/'+r.full+'</td></tr>').join(''):'';
+}
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+$('csv').onclick=()=>{const cell=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'};
+  const rows=[['الرقم الامتحاني','الاسم','الامتحان','صحيح','خطأ','متروك','الدرجة','من']].concat(results.map(r=>[r.sid,r.name,r.exam,r.ok,r.bad,r.blank,r.score,r.full]));
+  download(new Blob(['﻿'+rows.map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'}),'omr-results.csv')};
+let armed=false;$('clear').onclick=()=>{if(!armed){armed=true;$('clear').textContent='اضغط مرة ثانية للتأكيد';return}armed=false;results=[];store.set('omrRes',results);$('clear').textContent='مسح جميع النتائج';renderRes()};
+$('print').onclick=()=>{drawSheet();window.print()};
+$('dl').onclick=()=>{drawSheet();$('sheetCv').toBlob(b=>download(b,'answer-sheet.png'))};
+renderKeys();drawSheet();
+</script>
+</body>
+</html>
