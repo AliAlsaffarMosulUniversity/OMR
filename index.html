@@ -50,7 +50,13 @@ footer{text-align:center;color:var(--mut);font-size:13px;padding:16px}
 <label>عدد الخيارات</label><select id="nc"><option value="4">4 (أ ب ج د)</option><option value="5">5 (أ ب ج د هـ)</option></select>
 <label>الدرجة الكلية</label><input id="full" type="number" min="1" value="100">
 </div>
-<div class="card"><b>اختر الإجابة الصحيحة لكل سؤال</b><div id="keys"></div></div>
+<div class="card"><b>الطريقة الأسرع: صوّر ورقة نموذجية</b>
+<div>ظلل الأجوبة الصحيحة على ورقة إجابة واحدة ثم صوّرها.</div>
+<label class="btn">📷 قراءة المفتاح من الورقة<input id="keycam" type="file" accept="image/*" hidden></label>
+<label>أو اكتب الإجابات متتالية (مثال: دبأج أو 4213)</label>
+<input id="quick" autocomplete="off">
+<div id="kmsg"></div></div>
+<div class="card"><b>مراجعة المفتاح (المس للتعديل)</b><div id="keys"></div></div>
 </section>
 <section id="t2">
 <div class="card">اطبع الورقة بقياس A4. يظلل الطالب دائرة واحدة بقلم غامق. لا تقص المربعات السوداء.
@@ -130,6 +136,28 @@ function save(){store.set('omrCfg',cfg)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button,section').forEach(e=>e.classList.remove('on'));
   b.classList.add('on');$(b.dataset.t).classList.add('on');if(b.dataset.t==='t2')drawSheet();if(b.dataset.t==='t4')renderRes()});
+
+/* quick answer key */
+function keyStatus(extra){
+  const n=Array.from({length:cfg.nq},(_,i)=>cfg.key[i]).filter(v=>v!=null).length;
+  $('kmsg').innerHTML='تم تحديد '+n+' من '+cfg.nq+(extra?'<div class="warn">'+extra+'</div>':'');
+}
+$('quick').oninput=e=>{
+  const map={'أ':0,'ا':0,'إ':0,'a':0,'1':0,'١':0,'ب':1,'b':1,'2':1,'٢':1,'ج':2,'c':2,'3':2,'٣':2,'د':3,'d':3,'4':3,'٤':3,'ه':4,'e':4,'5':4,'٥':4};
+  const a=[],bad=[];
+  for(const ch of e.target.value.toLowerCase()){if(/[\s,،.\-ـ]/.test(ch))continue;const v=map[ch];if(v===undefined||v>=cfg.nc)bad.push(ch);else a.push(v)}
+  cfg.key=a.slice(0,cfg.nq);save();renderKeys();
+  keyStatus(bad.length?'رموز غير مقبولة، احذفها: '+esc(bad.join(' ')):a.length>cfg.nq?'كتبت إجابات أكثر من عدد الأسئلة':'');
+};
+$('keycam').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  $('kmsg').textContent='جارٍ قراءة الورقة...';await new Promise(r=>setTimeout(r,30));
+  try{const r=readSheet(await createImageBitmap(f));
+    cfg.key=r.ans.map(a=>a.ans===null||a.ans<0?null:a.ans);save();renderKeys();$('quick').value='';
+    const check=r.ans.map((a,i)=>a.flag||a.ans===null?i+1:0).filter(Boolean);
+    keyStatus(check.length?'راجع الأسئلة: '+check.join('، '):'');
+  }catch(err){$('kmsg').innerHTML='<div class="err">'+err.message+'</div>'}
+};
 
 /* image processing */
 function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let p=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[p][i]))p=r;[A[i],A[p]]=[A[p],A[i]];[b[i],b[p]]=[b[p],b[i]];
